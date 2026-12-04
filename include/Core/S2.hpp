@@ -111,14 +111,16 @@ namespace S2 {
     if (cross_norm >= 1e-12) {
       Vector3d axis  = cross / cross_norm; 
       double   theta = std::atan2(cross_norm, dot);
-      out = B(x).transpose() * (axis*theta);
+      // B has columns of length 1/||x||. Its inverse on the tangent plane
+      // is ||x||^2 B^T, including when x stores gravity rather than a unit vector.
+      out = x.squaredNorm() * B(x).transpose() * (axis*theta);
 
       if (J_y) {
         double   cross_normSq = cross.squaredNorm();
         double   y_normSq     = y.squaredNorm();
         Matrix3d cross_outer  = cross*cross.transpose();
 
-        *J_y = B(x).transpose() 
+        *J_y = x.squaredNorm() * B(x).transpose()
                * (1/cross_norm * (Matrix3d::Identity() - cross_outer/cross_normSq) * manif::skew(x) * theta 
                + axis * (dot*y.transpose() - y_normSq*x.transpose())/(cross_norm*y_normSq));
       }
@@ -128,15 +130,13 @@ namespace S2 {
       // Antipodal: angle = pi, axis is not unique (any unit vector ⟂ x).
       // Pick a consistent tangent direction; e.g. first basis vector of B(x).
       // This makes the result finite (norm = pi) but not unique by geometry.
-      out = dot >= 0. ? Vector2d::Zero() : (M_PI*Vector2d::UnitX()).eval();
+      out = dot >= 0. ? Vector2d::Zero() : (M_PI*x.norm()*Vector2d::UnitX()).eval();
 
       if (J_y) { 
         if (dot < 0.)
           throw std::domain_error("S2::ominus derivative not defined (non-unique)");
 
-        *J_y = B(x).transpose() * manif::skew(x); // no need to multiply by 1 / ||x||^2
-                                                  // B(x) already normalizes and Fx if 
-                                                  // left multiplied by B(x) again
+        *J_y = B(x).transpose() * manif::skew(x);
       }
     }
     return out;
